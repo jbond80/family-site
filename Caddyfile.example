@@ -1,0 +1,30 @@
+# Caddy reverse proxy for the Bond Family galleries.
+# Copy to /etc/caddy/Caddyfile (or ./Caddyfile), point each domain's A/AAAA record
+# at this server, then `sudo systemctl reload caddy`. Caddy obtains and renews
+# HTTPS certificates automatically.
+#
+# Keep COOKIE_SECURE=true in the app's environment when serving through Caddy.
+
+{
+	# Used for Let's Encrypt expiry notices
+	email amber@bondfamilyarkansas.com
+}
+
+(bond_app) {
+	encode zstd gzip
+	reverse_proxy localhost:3001
+}
+
+# Primary family site
+bondfamilyarkansas.com {
+	import bond_app
+}
+
+www.bondfamilyarkansas.com {
+	redir https://bondfamilyarkansas.com{uri} permanent
+}
+
+# Personal domains — portal or redirect mode is chosen in Studio → Personal Domains.
+amberbond.com, jimmiebond.com, drewiebond.com, rorybond.com, thompsonbond.com {
+	import bond_app
+}

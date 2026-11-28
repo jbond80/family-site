@@ -1,0 +1,20 @@
+# docker compose up -d
+# Photos and the SQLite database persist in ./data on the host.
+services:
+  bond-family-photos:
+    build: .
+    image: bond-family-photos
+    ports:
+      - "${PORT:-3001}:3001"
+    volumes:
+      - ./data:/data
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      DATA_DIR: /data
+      # COOKIE_SECURE defaults to "true" from the image (correct behind Caddy / HTTPS).
+      # Set COOKIE_SECURE=false in .env only for plain-HTTP testing on your LAN.
