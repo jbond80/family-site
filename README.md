@@ -133,28 +133,40 @@ Add the same DNS record and a matching reverse-proxy entry (already included in 
 
 ## Deploy
 
-The app is one Node process plus a data directory (SQLite + media). Every option below runs the same Docker image (`node:24-slim` with `ffmpeg` for video posters and HEIC fallback), listens on **3001** (or `$PORT` when the platform sets one, as Railway does), stores everything in `/data`, and answers health checks at `GET /api/health`. Copy [`.env.example`](.env.example) to `.env` for the documented settings.
+The app is one Node process plus a data directory (SQLite + media). Every option below runs the same Docker image (`node:24-slim` with `ffmpeg` for video posters and HEIC fallback), listens on **3001** (or `$PORT` when set; the Railway config sets it to `3001`), stores everything in `/data`, and answers health checks at `GET /api/health`. Copy [`.env.example`](.env.example) to `.env` for the documented settings.
 
 Keep `COOKIE_SECURE=true` (the image default) whenever the site is served over HTTPS — which is every option here. Set it to `false` only for plain-HTTP testing on your LAN.
 
 ### Option 1 — Railway (recommended)
 
-[`railway.json`](railway.json) is ready: Railway builds the [`Dockerfile`](Dockerfile), health-checks `GET /api/health`, runs a single replica, and restarts on failure.
+The Railway setup is Infrastructure as Code in [`.railway/railway.ts`](.railway/railway.ts) (using the `railway` TypeScript SDK). It defines the service, its [`Dockerfile`](Dockerfile) build, the `GET /api/health` health check, a single replica, restart-on-failure, a 5 GB volume mounted at `/data`, the environment variables, and, in the `production` environment, all seven custom domains routed to port `3001`.
 
-1. **Create the service** — in Railway, *New Project → Deploy from GitHub repo* and pick `jbond80/family-site`. Railway detects `railway.json` and the `Dockerfile` automatically.
-2. **Add a Volume** — right-click the service → *Attach Volume*, mount path `/data` (start with ~20 GB for photos + database). The container's entrypoint fixes the volume's ownership on every start. SQLite lives on this one volume, so keep **Replicas** at `1`.
-3. **Set Variables** (service → *Variables*):
+1. **Link the project** — install the [Railway CLI](https://docs.railway.com/guides/cli) (`>= 5.42.1`), then from the repo:
 
-   | Variable | Value |
-   | --- | --- |
-   | `ADMIN_EMAIL` | `amber@bondfamilyarkansas.com` |
-   | `ADMIN_PASSWORD` | a long private password (8+ characters; safe to remove after the first boot) |
-   | `DATA_DIR` | `/data` |
-   | `NODE_ENV` | `production` |
-   | `COOKIE_SECURE` | `true` |
+   ```bash
+   npm install
+   railway login
+   railway link          # pick (or create) the bond-family-photos project and its production environment
+   ```
 
-   Railway sets `PORT` automatically; the server binds to `0.0.0.0:$PORT`.
-4. **Add domains** — service → *Settings → Networking → Custom Domains*, add each one and create the DNS records Railway displays (a CNAME, plus the TXT verification record if shown; use your DNS provider's CNAME flattening / ALIAS for apex domains):
+2. **Plan and apply** — review the changes, then create or update everything in one step:
+
+   ```bash
+   railway config plan --show-values
+   railway config apply
+   ```
+
+   This creates the `bond-family-photos` service from `jbond80/family-site` (`main`), builds the `Dockerfile`, health-checks `/api/health`, keeps `replicas: 1` (SQLite lives on the one volume), attaches the 5 GB `/data` volume (the container's entrypoint fixes its ownership on every start), sets `NODE_ENV=production`, `PORT=3001`, `DATA_DIR=/data` and `COOKIE_SECURE=true`, and adds the seven custom domains in `production`.
+
+3. **Set the first admin account** — before the first boot, in the Railway dashboard (service → *Variables*) or with the CLI:
+
+   ```bash
+   railway variables set ADMIN_EMAIL=amber@bondfamilyarkansas.com ADMIN_PASSWORD='a-long-private-password'
+   ```
+
+   The password needs 8+ characters. `.railway/railway.ts` marks both with `preserve()`, so `railway config apply` keeps whatever is set on Railway and the secrets never live in git. They are only read when the database has no users, so they are safe to remove after the first boot.
+
+4. **Point DNS at Railway** — `railway config apply` registers the domains; in *Settings → Networking* Railway shows the records for each. Create the CNAME (plus the TXT verification record if shown; use your DNS provider's CNAME flattening / ALIAS for apex domains) for:
    - `bondfamilyarkansas.com`
    - `www.bondfamilyarkansas.com`
    - `amberbond.com`
@@ -165,7 +177,9 @@ Keep `COOKIE_SECURE=true` (the image default) whenever the site is served over H
 
    Railway issues TLS certificates once DNS resolves.
 
-Then set the portal mode for each personal domain in Studio → Personal Domains. Grow storage later from the volume's settings. For backups, enable Railway's volume backups (scheduled and on-demand snapshots in the volume's *Backups* tab), which can be restored in place.
+Then set the portal mode for each personal domain in Studio → Personal Domains; the kids' portals stay off until enabled there. As photos grow, raise `sizeMB` in [`.railway/railway.ts`](.railway/railway.ts) and run `railway config apply` again — growing a volume is non-destructive (never shrink it; that is destructive). For backups, enable Railway's volume backups (scheduled and on-demand snapshots in the volume's *Backups* tab), which can be restored in place.
+
+To plan on pull requests and apply on merge with GitHub Actions (`railwayapp/config@v1`), see [`.railway/README.md`](.railway/README.md).
 
 ### Option 2 — Docker on a VPS + Caddy
 
