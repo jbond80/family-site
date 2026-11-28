@@ -25,8 +25,10 @@ RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/dist-server ./dist-server
 
-RUN mkdir -p /data && chown node:node /data
-USER node
+# Entrypoint fixes ownership of the mounted /data volume (Railway/Docker mount it as root),
+# then drops privileges to the node user via runuser.
+COPY scripts/docker-entrypoint.sh ./scripts/docker-entrypoint.sh
+RUN chmod +x /app/scripts/docker-entrypoint.sh && mkdir -p /data && chown node:node /data
 
 ENV NODE_ENV=production \
     PORT=3001 \
@@ -34,9 +36,9 @@ ENV NODE_ENV=production \
     COOKIE_SECURE=true
 
 EXPOSE 3001
-VOLUME ["/data"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3001) + '/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
+ENTRYPOINT ["/app/scripts/docker-entrypoint.sh"]
 CMD ["node", "--disable-warning=ExperimentalWarning", "dist-server/index.js"]

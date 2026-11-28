@@ -120,7 +120,7 @@ Restoring is the reverse: stop the server, replace `./data/`, start it again.
 | `rorybond.com` | Rory | **off** until enabled in Studio |
 | `thompsonbond.com` | Thompson | **off** until enabled in Studio |
 
-**bondfamilyarkansas.com** — point an A record (and `www`) at the server, put a TLS-terminating reverse proxy in front (see [`Caddyfile.example`](Caddyfile.example), or Fly / Cloudflare below), and set *Primary domain* in Studio → Settings so share links use it. Pages send `noindex, nofollow`.
+**bondfamilyarkansas.com** — point an A record (and `www`) at the server, put a TLS-terminating reverse proxy in front (see [`Caddyfile.example`](Caddyfile.example), or Railway / Cloudflare below), and set *Primary domain* in Studio → Settings so share links use it. Pages send `noindex, nofollow`.
 
 **Personal domains** — Studio → Personal Domains:
 
@@ -133,35 +133,39 @@ Add the same DNS record and a matching reverse-proxy entry (already included in 
 
 ## Deploy
 
-The app is one Node process plus a data directory (SQLite + media). Every option below runs the same Docker image (`node:24-slim` with `ffmpeg` for video posters and HEIC fallback), listens on **3001**, stores everything in `/data`, and answers health checks at `GET /api/health`. Copy [`.env.example`](.env.example) to `.env` for the documented settings.
+The app is one Node process plus a data directory (SQLite + media). Every option below runs the same Docker image (`node:24-slim` with `ffmpeg` for video posters and HEIC fallback), listens on **3001** (or `$PORT` when the platform sets one, as Railway does), stores everything in `/data`, and answers health checks at `GET /api/health`. Copy [`.env.example`](.env.example) to `.env` for the documented settings.
 
 Keep `COOKIE_SECURE=true` (the image default) whenever the site is served over HTTPS — which is every option here. Set it to `false` only for plain-HTTP testing on your LAN.
 
-### Option 1 — Fly.io (recommended)
+### Option 1 — Railway (recommended)
 
-[`fly.toml`](fly.toml) is ready: app `bond-family-photos` in `dfw` (Dallas, closest to Arkansas), one always-on machine, and a persistent volume at `/data`.
+[`railway.json`](railway.json) is ready: Railway builds the [`Dockerfile`](Dockerfile), health-checks `GET /api/health`, runs a single replica, and restarts on failure.
 
-```bash
-fly launch --no-deploy                 # reuse the existing fly.toml when asked
-fly volumes create bond_photos_data --region dfw --size 20   # 20 GB for photos + database
-fly secrets set ADMIN_EMAIL=amber@bondfamilyarkansas.com ADMIN_PASSWORD='a-long-private-password'
-fly deploy
+1. **Create the service** — in Railway, *New Project → Deploy from GitHub repo* and pick `jbond80/family-site`. Railway detects `railway.json` and the `Dockerfile` automatically.
+2. **Add a Volume** — right-click the service → *Attach Volume*, mount path `/data` (start with ~20 GB for photos + database). The container's entrypoint fixes the volume's ownership on every start. SQLite lives on this one volume, so keep **Replicas** at `1`.
+3. **Set Variables** (service → *Variables*):
 
-fly certs add bondfamilyarkansas.com
-fly certs add www.bondfamilyarkansas.com
-```
+   | Variable | Value |
+   | --- | --- |
+   | `ADMIN_EMAIL` | `amber@bondfamilyarkansas.com` |
+   | `ADMIN_PASSWORD` | a long private password (8+ characters; safe to remove after the first boot) |
+   | `DATA_DIR` | `/data` |
+   | `NODE_ENV` | `production` |
+   | `COOKIE_SECURE` | `true` |
 
-`fly certs add` prints the DNS records to create (an A/AAAA record, or a CNAME to `bond-family-photos.fly.dev`). Attach each personal domain the same way:
+   Railway sets `PORT` automatically; the server binds to `0.0.0.0:$PORT`.
+4. **Add domains** — service → *Settings → Networking → Custom Domains*, add each one and create the DNS records Railway displays (a CNAME, plus the TXT verification record if shown; use your DNS provider's CNAME flattening / ALIAS for apex domains):
+   - `bondfamilyarkansas.com`
+   - `www.bondfamilyarkansas.com`
+   - `amberbond.com`
+   - `jimmiebond.com`
+   - `drewiebond.com`
+   - `rorybond.com`
+   - `thompsonbond.com`
 
-```bash
-fly certs add amberbond.com
-fly certs add jimmiebond.com
-fly certs add drewiebond.com
-fly certs add rorybond.com
-fly certs add thompsonbond.com
-```
+   Railway issues TLS certificates once DNS resolves.
 
-Then set the portal mode for each in Studio → Personal Domains. SQLite lives on one volume, so keep a single machine (don't `fly scale count` above 1). Grow storage later with `fly volumes extend`. For backups, take volume snapshots (`fly volumes snapshots list`) or copy the data out with `fly ssh sftp`.
+Then set the portal mode for each personal domain in Studio → Personal Domains. Grow storage later from the volume's settings. For backups, enable Railway's volume backups (scheduled and on-demand snapshots in the volume's *Backups* tab), which can be restored in place.
 
 ### Option 2 — Docker on a VPS + Caddy
 

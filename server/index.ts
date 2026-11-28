@@ -102,7 +102,7 @@ async function main() {
     res.status(statusCode).json({ error: message });
   });
 
-  app.listen(PORT, () => {
+  app.listen(PORT, '0.0.0.0', () => {
     console.log(`Bond Family Photos listening on http://localhost:${PORT}`);
   });
 }
