@@ -1,6 +1,8 @@
 # Railway Infrastructure as Code
 
-[`railway.ts`](railway.ts) declares the whole Railway setup for the site: the `bond-family-photos` service (Dockerfile build, `/api/health` health check, one replica, restart on failure), the 5 GB `bond-family-data` volume at `/data`, environment variables, and the seven custom domains in `production`.
+[`railway.ts`](railway.ts) declares the whole Railway setup for the site: the `family-site` service (Dockerfile build, `/api/health` health check, one replica in `iad`, restart on failure), the 5 GB `bond-family-data` volume at `/data`, and environment variables.
+
+Custom domains are not declared in `railway.ts`: Railway configuration cannot register new custom domains. Add them in the Railway dashboard (service → *Settings → Networking → Custom Domains*, target port `3001`), then run `railway config pull` to import them into `railway.ts`.
 
 ## Prerequisites
 
@@ -8,7 +10,7 @@
 npm install                 # installs the `railway` SDK (devDependency) used by railway.ts
 railway --version           # Railway CLI >= 5.42.1
 railway login
-railway link                # select the bond-family-photos project and environment
+railway link                # select the project with the family-site service and its production environment
 ```
 
 ## Daily workflow

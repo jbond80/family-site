@@ -1,35 +1,26 @@
 import { defineRailway, github, preserve, project, service, volume } from "railway/iac";
 
-const CUSTOM_DOMAINS = [
-  "bondfamilyarkansas.com",
-  "www.bondfamilyarkansas.com",
-  "amberbond.com",
-  "jimmiebond.com",
-  "drewiebond.com",
-  "rorybond.com",
-  "thompsonbond.com",
-];
-
 export default defineRailway((ctx) => {
-  const isProduction = ctx.environment === "production";
+  // Custom domains are not declared here: Railway configuration cannot register new custom
+  // domains. Add them in the Railway dashboard (service → Settings → Networking → Custom Domains,
+  // target port 3001), then run `railway config pull` to import them into this file.
 
-  // 5 GB fits both the Hobby (5 GB max) and Pro plans out of the box. Region is omitted so the
-  // volume follows the service/workspace default. Raising sizeMB later is a non-destructive
-  // resize; lowering it is destructive.
-  const data = volume("bond-family-data", { sizeMB: 5120 });
+  // 5 GB fits both the Hobby (5 GB max) and Pro plans out of the box. The volume lives in iad
+  // alongside the service. Raising sizeMB later is a non-destructive resize; lowering it is
+  // destructive.
+  const data = volume("bond-family-data", { region: "iad", sizeMB: 5120 });
 
-  const app = service("bond-family-photos", {
+  // The name must match the live Railway service so `railway config apply` updates it in place
+  // instead of deleting it and creating a new one.
+  const app = service("family-site", {
     source: github("jbond80/family-site", { branch: "main" }),
     build: { builder: "DOCKERFILE", dockerfilePath: "Dockerfile" },
     healthcheck: "/api/health",
     healthcheckTimeout: 60,
-    // SQLite lives on one persistent volume, so this must stay at 1.
-    replicas: 1,
+    // SQLite lives on one persistent volume, so this must stay at one replica.
+    replicas: { iad: 1 },
     deploy: { restartPolicyType: "ON_FAILURE", restartPolicyMaxRetries: 5 },
     volumeMounts: { "/data": data },
-    // Bare string domains default to port 8080; the Dockerfile listens on 3001. Custom domains
-    // are production-only so preview/staging environments don't conflict.
-    domains: isProduction ? CUSTOM_DOMAINS.map((domain) => ({ domain, port: 3001 })) : [],
     env: {
       NODE_ENV: "production",
       PORT: "3001",
@@ -42,5 +33,5 @@ export default defineRailway((ctx) => {
     },
   });
 
-  return project("bond-family-photos", { resources: [app, data] });
+  return project(ctx.projectName ?? "family-site", { resources: [app, data] });
 });

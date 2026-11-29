@@ -139,14 +139,14 @@ Keep `COOKIE_SECURE=true` (the image default) whenever the site is served over H
 
 ### Option 1 — Railway (recommended)
 
-The Railway setup is Infrastructure as Code in [`.railway/railway.ts`](.railway/railway.ts) (using the `railway` TypeScript SDK). It defines the service, its [`Dockerfile`](Dockerfile) build, the `GET /api/health` health check, a single replica, restart-on-failure, a 5 GB volume mounted at `/data`, the environment variables, and, in the `production` environment, all seven custom domains routed to port `3001`.
+The Railway setup is Infrastructure as Code in [`.railway/railway.ts`](.railway/railway.ts) (using the `railway` TypeScript SDK). It defines the service, its [`Dockerfile`](Dockerfile) build, the `GET /api/health` health check, a single replica in `iad`, restart-on-failure, a 5 GB volume mounted at `/data`, and the environment variables. Custom domains are added in the Railway dashboard and then imported with `railway config pull` (step 4), because Railway configuration cannot register new custom domains.
 
 1. **Link the project** — install the [Railway CLI](https://docs.railway.com/guides/cli) (`>= 5.42.1`), then from the repo:
 
    ```bash
    npm install
    railway login
-   railway link          # pick (or create) the bond-family-photos project and its production environment
+   railway link          # pick the project with the family-site service and its production environment
    ```
 
 2. **Plan and apply** — review the changes, then create or update everything in one step:
@@ -156,7 +156,7 @@ The Railway setup is Infrastructure as Code in [`.railway/railway.ts`](.railway/
    railway config apply
    ```
 
-   This creates the `bond-family-photos` service from `jbond80/family-site` (`main`), builds the `Dockerfile`, health-checks `/api/health`, keeps `replicas: 1` (SQLite lives on the one volume), attaches the 5 GB `/data` volume (the container's entrypoint fixes its ownership on every start), sets `NODE_ENV=production`, `PORT=3001`, `DATA_DIR=/data` and `COOKIE_SECURE=true`, and adds the seven custom domains in `production`.
+   This manages the `family-site` service from `jbond80/family-site` (`main`), builds the `Dockerfile`, health-checks `/api/health`, keeps `replicas: { iad: 1 }` (SQLite lives on the one volume), attaches the 5 GB `/data` volume (the container's entrypoint fixes its ownership on every start), sets `NODE_ENV=production`, `PORT=3001`, `DATA_DIR=/data` and `COOKIE_SECURE=true`. It does not add custom domains (step 4).
 
 3. **Set the first admin account** — before the first boot, in the Railway dashboard (service → *Variables*) or with the CLI:
 
@@ -166,7 +166,7 @@ The Railway setup is Infrastructure as Code in [`.railway/railway.ts`](.railway/
 
    The password needs 8+ characters. `.railway/railway.ts` marks both with `preserve()`, so `railway config apply` keeps whatever is set on Railway and the secrets never live in git. They are only read when the database has no users, so they are safe to remove after the first boot.
 
-4. **Point DNS at Railway** — `railway config apply` registers the domains; in *Settings → Networking* Railway shows the records for each. Create the CNAME (plus the TXT verification record if shown; use your DNS provider's CNAME flattening / ALIAS for apex domains) for:
+4. **Add custom domains and point DNS at Railway** — in the Railway dashboard, open the `family-site` service → *Settings → Networking → Custom Domains* and add each domain below with target port `3001`. Railway shows the records for each; create the CNAME (plus the TXT verification record if shown; use your DNS provider's CNAME flattening / ALIAS for apex domains) for:
    - `bondfamilyarkansas.com`
    - `www.bondfamilyarkansas.com`
    - `amberbond.com`
@@ -175,7 +175,7 @@ The Railway setup is Infrastructure as Code in [`.railway/railway.ts`](.railway/
    - `rorybond.com`
    - `thompsonbond.com`
 
-   Railway issues TLS certificates once DNS resolves.
+   Railway issues TLS certificates once DNS resolves. Then run `railway config pull` to import the domains into [`.railway/railway.ts`](.railway/railway.ts) so later `railway config apply` runs keep them.
 
 Then set the portal mode for each personal domain in Studio → Personal Domains; the kids' portals stay off until enabled there. As photos grow, raise `sizeMB` in [`.railway/railway.ts`](.railway/railway.ts) and run `railway config apply` again — growing a volume is non-destructive (never shrink it; that is destructive). For backups, enable Railway's volume backups (scheduled and on-demand snapshots in the volume's *Backups* tab), which can be restored in place.
 
